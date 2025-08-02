@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8" />
+  <title>تحريك الفم حسب الصوت</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 20px;
+      background: #f9f9f9;
+    }
+    #mouthImage {
+      width: 250px;
+      height: 250px;
+      object-fit: contain;
+      margin-top: 20px;
+      border: 2px solid #333;
+      border-radius: 10px;
+      background: white;
+    }
+    button {
+      font-size: 18px;
+      padding: 12px 25px;
+      margin-top: 15px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>تحريك الفم حسب صوتك</h1>
+
+  <button id="recordBtn">ابدأ التسجيل (5 ثواني)</button>
+
+  <p id="transcript">النص يظهر هنا...</p>
+
+  <img id="mouthImage" src="https://i.ibb.co/G3TvPXnh/1754103360677.png" alt="فم ساكت" />
+
+<script>
+  // ضع مفتاح الـ API هنا
+  const OPENAI_API_KEY = "ضع_مفتاحك_هنا";
+
+  const recordBtn = document.getElementById("recordBtn");
+  const transcriptP = document.getElementById("transcript");
+  const mouthImage = document.getElementById("mouthImage");
+
+  // خريطة الحروف العربية إلى روابط صور الفم (حسب الصور اللي أعطيتني إياها)
+  const mouthImagesMap = {
+    "ا": "https://i.ibb.co/G3TvPXnh/1754103360677.png",   // A
+    "و": "https://i.ibb.co/TBFKQ5xL/1754103377555.png",   // O
+    "ي": "https://i.ibb.co/whZHgpdx/1754103406002.png",   // E
+    "ر": "https://i.ibb.co/JFy4HbwS/1754103422550.png",   // W,R
+    "س": "https://i.ibb.co/SwHZWpvW/1754103437943.png",   // I,S
+    "ل": "https://i.ibb.co/LXpPTLM2/1754103451521.png",   // L,N
+    "ق": "https://i.ibb.co/CKwxrq5B/1754103474160.png",   // U,Q
+    "ب": "https://i.ibb.co/kVskTQqF/1754103501825.png",   // M,B,P
+    "ف": "https://i.ibb.co/N6dh53x5/1754103519625.png"    // F,V
+  };
+
+  // صورة الفم الافتراضية (ساكت)
+  const defaultMouthImage = "https://i.ibb.co/G3TvPXnh/1754103360677.png";
+
+  recordBtn.onclick = async () => {
+    recordBtn.disabled = true;
+    transcriptP.textContent = "...جار التسجيل وتحويل الصوت";
+    mouthImage.src = defaultMouthImage;
+
+    try {
+      // تسجيل الصوت 5 ثواني
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      let chunks = [];
+
+      mediaRecorder.start();
+
+      mediaRecorder.ondataavailable = e => chunks.push(e.data);
+
+      // إيقاف التسجيل بعد 5 ثواني
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      mediaRecorder.stop();
+
+      await new Promise(resolve => {
+        mediaRecorder.onstop = resolve;
+      });
+
+      // إنشاء ملف صوتي من التسجيل
+      const audioBlob = new Blob(chunks, { type: 'audio/webm' });
+
+      // إرسال الملف إلى OpenAI لتحويل الصوت إلى نص
+      const formData = new FormData();
+      formData.append('file', audioBlob, 'speech.webm');
+      formData.append('model', 'whisper-1');
+
+      const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + OPENAI_API_KEY
+        },
+        body: formData
+      });
+
+      const data = await response.json();
+
+      if(data.text) {
+        transcriptP.textContent = "النص: " + data.text;
+
+        // خذ أول حرف في النص (بالعربية)
+        let firstChar = data.text.trim()[0];
+        if (mouthImagesMap[firstChar]) {
+          mouthImage.src = mouthImagesMap[firstChar];
+        } else {
+          mouthImage.src = defaultMouthImage;
+        }
+
+      } else {
+        transcriptP.textContent = "لم يتم التعرف على الكلام";
+        mouthImage.src = defaultMouthImage;
+      }
+
+    } catch(e) {
+      transcriptP.textContent = "حدث خطأ: " + e.message;
+      mouthImage.src = defaultMouthImage;
+    } finally {
+      recordBtn.disabled = false;
+    }
+  };
+</script>
+
+</body>
+</html>
